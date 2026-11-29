@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🦊 Kitsune — presenter</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>%F0%9F%A6%8A</text></svg>">
+<style>
+  /* Standalone kiosk page -- deliberately self-contained (its own
+     styles, no dashboard CSS) so it can go full-screen on a projector
+     without any of the admin chrome. Big type, high contrast, dark. */
+  :root { --bg:#161215; --panel:#211b20; --ink:#f5e9ee; --dim:#b59aa6;
+          --accent:#ff9ec4; --good:#7ee0a0; --warn:#ffcf6b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display:flex; flex-direction:column; min-height:100%; }
+  header { display:flex; align-items:center; justify-content:space-between;
+    padding:2vh 3vw; }
+  h1 { font-size:4vw; margin:0; letter-spacing:-0.5px; }
+  .sub { color:var(--dim); font-size:1.4vw; }
+  .live { display:flex; align-items:center; gap:0.6vw; color:var(--dim); font-size:1.3vw; }
+  .dot { width:1.1vw; height:1.1vw; border-radius:50%; background:var(--good);
+    animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.25} }
+  .grid { flex:1; display:grid; grid-template-columns:repeat(3,1fr);
+    grid-auto-rows:1fr; gap:2vh 2vw; padding:1vh 3vw 2vh; }
+  .tile { background:var(--panel); border-radius:1.4vw; padding:2.5vh 2vw;
+    display:flex; flex-direction:column; justify-content:center; }
+  .tile .label { color:var(--dim); font-size:1.6vw; text-transform:uppercase;
+    letter-spacing:0.12em; }
+  .tile .value { font-size:7vw; font-weight:700; line-height:1.05; }
+  .tile.wide { grid-column:span 1; }
+  .tile .value.sm { font-size:3.4vw; }
+  .accent { color:var(--accent); }
+  .good { color:var(--good); } .warn { color:var(--warn); }
+  footer { padding:1.5vh 3vw; color:var(--dim); font-size:1.2vw;
+    display:flex; justify-content:space-between; align-items:center; }
+  button { background:transparent; color:var(--dim); border:1px solid #5a4650;
+    border-radius:0.7vw; padding:0.8vh 1.4vw; font-size:1.2vw; cursor:pointer; }
+  button:hover { color:var(--ink); }
+  .err { color:var(--warn); font-size:1.4vw; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🦊 Kitsune</h1>
+      <div class="sub" id="portal-line">—</div>
+    </div>
+    <div class="live"><span class="dot"></span><span id="live-text">live</span></div>
+  </header>
+
+  <div class="grid">
+    <div class="tile"><div class="label">Connected now</div><div class="value accent" id="connected">—</div></div>
+    <div class="tile"><div class="label">APs seen</div><div class="value" id="aps">—</div></div>
+    <div class="tile"><div class="label">Clients seen</div><div class="value" id="clients">—</div></div>
+    <div class="tile"><div class="label">Captures</div><div class="value" id="captures">—</div></div>
+    <div class="tile"><div class="label">Handshakes</div><div class="value good" id="handshakes">—</div></div>
+    <div class="tile"><div class="label">Uptime</div><div class="value sm" id="uptime">—</div></div>
+  </div>
+
+  <footer>
+    <span id="status-line">Loading…</span>
+    <button onclick="toggleFull()">⛶ Fullscreen</button>
+  </footer>
+
+<script>
+// Poll the same read-only endpoints the dashboard uses. This page is
+// static; its fetches ride the dashboard's login cookie, so open it in
+// the same browser where you're already signed in.
+async function get(path) {
+  const r = await fetch(path, { credentials: "same-origin" });
+  if (r.status === 401) throw new Error("401");
+  return r.json();
+}
+
+function fmtUptime(s) {
+  s = Math.max(0, s|0);
+  const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+async function refresh() {
+  try {
+    const [stats, session, portal] = await Promise.all([
+      get("/api/stats"),
+      get("/api/stats/session"),
+      get("/api/portal/list"),
+    ]);
+    document.getElementById("connected").textContent = stats.clients_connected_now ?? "—";
+    document.getElementById("aps").textContent = session.aps_seen ?? "—";
+    document.getElementById("clients").textContent = session.clients_seen ?? "—";
+    document.getElementById("captures").textContent = session.captures ?? "—";
+    document.getElementById("handshakes").textContent = session.handshakes ?? "—";
+    document.getElementById("uptime").textContent = fmtUptime(session.uptime_secs);
+
+    // Active captive portal line.
+    const on = portal.portal_on !== false;
+    const active = (portal.portals || []).find(p => p.active);
+    const portalEl = document.getElementById("portal-line");
+    if (!on) {
+      portalEl.innerHTML = 'Captive portal <span class="warn">OFF</span>';
+    } else if (active) {
+      portalEl.innerHTML = `Portal: <span class="good">${active.name}</span>`;
+    } else {
+      portalEl.textContent = "Captive portal on";
+    }
+
+    const jobs = stats.jobs_running_count || 0;
+    document.getElementById("status-line").textContent =
+      `${jobs} job${jobs===1?"":"s"} running · updated ${new Date().toLocaleTimeString()}`;
+    document.getElementById("live-text").textContent = "live";
+  } catch (e) {
+    if (String(e.message) === "401") {
+      document.getElementById("status-line").innerHTML =
+        '<span class="err">Not signed in — open the dashboard in this browser and log in first.</span>';
+    } else {
+      document.getElementById("status-line").innerHTML =
+        '<span class="err">Can\'t reach the dashboard.</span>';
+    }
+    document.getElementById("live-text").textContent = "offline";
+  }
+}
+
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(()=>{});
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

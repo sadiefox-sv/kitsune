@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Kitsune</title>
+<!-- Fox-emoji favicon, drawn as an inline SVG data URI so there's no
+     separate .ico file to serve. The <text> element just renders the 🦊
+     emoji; y="0.9em" nudges it down so it isn't clipped at the top. -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>%F0%9F%A6%8A</text></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <!-- Top bar: just a title + which tab is active. The tab buttons below
+       call showTab() in app.js, which hides every .tab-panel except the
+       one whose id matches the button's data-tab value. -->
+  <header>
+    <h1>🦊 Kitsune</h1>
+    <!-- Sound alerts toggle: when on, app.js plays a short chime (and
+         flashes the title) when a new WPA handshake is captured or a new
+         client connects. Off by default so it never surprises you
+         mid-talk; the state is remembered per-browser via localStorage. -->
+    <label class="sound-toggle" title="Chime on handshake / new client">
+      <input type="checkbox" id="sound-alerts" onchange="toggleSoundAlerts()"> 🔔 Alerts
+    </label>
+    <nav>
+      <button class="tab-btn active" data-tab="status">Status</button>
+      <button class="tab-btn" data-tab="uplink">Uplink</button>
+      <button class="tab-btn" data-tab="portal">Portal</button>
+      <button class="tab-btn" data-tab="recon">Recon</button>
+      <button class="tab-btn" data-tab="capture">Capture</button>
+      <button class="tab-btn" data-tab="mana">Mana</button>
+      <button class="tab-btn" data-tab="deauth">Deauth</button>
+      <button class="tab-btn" data-tab="kto">KTO</button>
+      <button class="tab-btn" data-tab="mana_dns">DNS</button>
+      <button class="tab-btn" data-tab="traffic">Traffic</button>
+      <button class="tab-btn" data-tab="wids">WIDS</button>
+      <button class="tab-btn" data-tab="csa">CSA</button>
+      <button class="tab-btn" data-tab="pmf">PMF</button>
+      <button class="tab-btn" data-tab="wps">WPS</button>
+      <button class="tab-btn" data-tab="logs">Logs</button>
+    </nav>
+
+    <!-- Mood fox -- polls GET /api/mood every few seconds (see app.js's
+         pollMood()) and swaps the mood-<name> class on this wrapper,
+         which is what actually changes the face (see style.css). The
+         SVG shapes themselves never change -- only which CSS class is
+         applied to them -- so this stays visible on every tab, not
+         just Status. -->
+    <div class="mood-fox" id="mood-fox" title="loading...">
+      <svg viewBox="0 0 100 80" width="36" height="29">
+        <polygon class="fox-ear fox-ear-left" points="20,30 8,4 36,26"></polygon>
+        <polygon class="fox-ear fox-ear-right" points="80,30 92,4 64,26"></polygon>
+        <ellipse class="fox-head" cx="50" cy="48" rx="34" ry="27"></ellipse>
+        <circle class="fox-eye fox-eye-left" cx="38" cy="46" r="4"></circle>
+        <circle class="fox-eye fox-eye-right" cx="62" cy="46" r="4"></circle>
+        <path class="fox-mouth" d="M 40 60 Q 50 66 60 60"></path>
+      </svg>
+      <span class="mood-label" id="mood-label">...</span>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ============== STATUS TAB ============== -->
+    <!-- Home page: shows radio/interface state, overlay disk space, and
+         a quick summary of which jobs (recon/capture/wps/mana/mana_dns)
+         are running. -->
+    <section id="status" class="tab-panel active">
+      <h2>🏠 System Status</h2>
+
+      <!-- "howto" is just a styled <div> (see style.css) -- a quick,
+           numbered cheat-sheet for this specific tab, so you don't have
+           to go dig up the separate workflow notes mid-demo. -->
+      <div class="howto">
+          <h4>🐾 How to use this tab — System Status</h4>
+          <p><strong>What it is:</strong> the at-a-glance health page for the whole
+             box. Nothing here attacks anything; it just shows what's connected,
+             what's running, and how much room/power you have. Start here to
+             confirm the rig is healthy before a demo.</p>
+          <ul>
+            <li><strong>Connected now</strong> — devices currently associated to
+                your own AP (radio0). Good sanity check that clients can actually
+                join before you run a demo on them.</li>
+            <li><strong>Interfaces (iw dev)</strong> — every wireless interface and
+                its role. <code>phy0-ap0</code> is your 2.4GHz AP; a <code>mon0</code>
+                here means the Alfa is in monitor mode (an attack/scan tool is
+                running). If you expected the Alfa and don't see it, check the
+                <strong>Uplink</strong> tab's Alfa switch.</li>
+            <li><strong>Overlay / mSATA space</strong> — the 20&nbsp;MB NAND overlay
+                is tiny and fills fast; bulky data lives on the mSATA. If overlay
+                is near full, don't install packages.</li>
+            <li><strong>Uptime / Power</strong> — how long it's been up, and
+                reboot/shutdown buttons. Reboot clears any stuck job.</li>
+            <li><strong>Jobs</strong> — every long-running tool (recon, capture,
+                deauth, WPS, mana, WIDS, locate) and whether it's running. Because
+                those all share the one Alfa adapter, this is where you confirm
+                something is stopped before starting another. Stop a stuck job
+                here.</li>
+            <li><strong>Session export</strong> — dumps a summary of what this
+                session did (captures, handshakes, APs/clients seen). Do it at the
+                end of a talk for a shareable record.</li>
+            <li><strong>Presenter view</strong> — opens a big, clean, auto-refreshing
+                screen in a new tab (client count, captures, handshakes, active
+                portal, running jobs) with no admin controls, for a projector. It
+                has its own fullscreen button, and it shares your dashboard login,
+                so open it in the same browser where you're signed in.</li>
+            <li><strong>Maintenance</strong> — two bulk clears: <em>Clear all logs</em>
+                empties every log file; <em>Clear all data (every tab)</em> wipes
+                logs, recon scans, captures, WIDS detections and DNS-seen. Both
+                <strong>keep your configs</strong> (Known Networks, SSID pool, client
+                filters, spoof rules) — clear those from their own sections. Every
+                clear asks for confirmation and can't be undone.</li>
+          </ul>
+          <p><strong>Clearing, generally:</strong> almost every section across the
+             dashboard has its own small <em>Clear entries</em> button next to its
+             heading, so you can wipe just that one list/log without touching
+             anything else. The two buttons here are the bulk versions.</p>
+          <p><strong>Works with:</strong> the Jobs panel is the master view of the
+             Alfa-sharing rule that runs through Recon/Deauth/Capture/WPS/Mana/WIDS/
+             Locate — when one of those won't start, come here to see what's already
+             holding the radio.</p>
+      </div>
+
+      <button onclick="refreshStatus()">Refresh</button>
+      <button onclick="enableMonitor()">Enable monitor mode on Alfa</button>
+
+      <!-- "Today" + "right now" stats -- GET /api/stats. Each card is
+           clickable -- goToStat() (app.js) switches to whichever tab
+           actually has that data's list and scrolls it into view, so
+           a number you're curious about is never a dead end. -->
+      <div class="stats-row">
+        <div class="stat-card clickable" onclick="goToStat('recon', 'recon-aps')">
+          <span class="stat-value" id="stat-aps">-</span>
+          <span class="stat-label">APs seen today</span>
+        </div>
+        <div class="stat-card clickable" onclick="goToStat('recon', 'recon-aps')">
+          <span class="stat-value" id="stat-ssids">-</span>
+          <span class="stat-label">SSIDs seen today</span>
+        </div>
+        <div class="stat-card clickable" onclick="goToStat('recon', 'recon-clients')">
+          <span class="stat-value" id="stat-clients">-</span>
+          <span class="stat-label">Clients probed today</span>
+        </div>
+        <div class="stat-card clickable" onclick="goToStat('capture', 'capture-list')">
+          <span class="stat-value" id="stat-captures">-</span>
+          <span class="stat-label">Captures today</span>
+        </div>
+        <div class="stat-card clickable" onclick="goToStat('capture', 'capture-list')">
+          <span class="stat-value" id="stat-captures-total">-</span>
+          <span class="stat-label">Captures (all-time)</span>
+        </div>
+        <div class="stat-card clickable" onclick="goToStat('status', 'connected-clients')">
+          <span class="stat-value" id="stat-connected">-</span>
+          <span class="stat-label">Connected now</span>
+        </div>
+        <div class="stat-card clickable" onclick="goToStat('status', 'status-jobs')">
+          <span class="stat-value" id="stat-jobs-running">-</span>
+          <span class="stat-label">Jobs running</span>
+        </div>
+        <!-- Scoreboard extras -- filled by refreshScoreboard() from
+             /api/stats/session. Handshakes = count of "HANDSHAKE
+             CAPTURED" markers the deauth job logged; uptime = how long
+             this dashboard process has been running. -->
+        <div class="stat-card clickable" onclick="goToStat('deauth', 'deauth-log')">
+          <span class="stat-value" id="stat-handshakes">-</span>
+          <span class="stat-label">Handshakes captured</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-value" id="stat-uptime">-</span>
+          <span class="stat-label">Dashboard uptime</span>
+        </div>
+      </div>
+
+      <!-- Everything below the top tiles is a responsive card grid
+           (.status-grid) so Status reads like a dashboard instead of one
+           long scroll. Every section keeps its exact ids and handlers --
+           only the wrapping <div class="status-card"> and the grid are new. -->
+      <div class="status-grid">
+
+        <!-- "Who's connected right now" -- GET /api/radios/clients, one
+             card per AP-mode radio (radio0/radio1 if not flipped to a WiFi
+             uplink, plus mana0 if hostapd-mana is running). -->
+        <div class="status-card">
+          <h3 id="connected-clients">Connected now</h3>
+          <div class="client-groups" id="client-groups">loading...</div>
+        </div>
+
+        <div class="status-card wide">
+          <h3>Jobs</h3>
+          <table id="status-jobs">
+            <thead><tr><th>Job</th><th>Running?</th><th>PID</th><th>Command</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="status-card wide">
+          <h3>Interfaces (iw dev)</h3>
+          <pre id="status-interfaces">loading...</pre>
+        </div>
+
+        <div class="status-card">
+          <h3>Overlay space (df -h /overlay)</h3>
+          <pre id="status-overlay">loading...</pre>
+        </div>
+
+        <div class="status-card">
+          <h3>mSATA space (df -h /mnt/data)</h3>
+          <pre id="status-data">loading...</pre>
+        </div>
+
+        <div class="status-card">
+          <h3>Uptime</h3>
+          <pre id="status-uptime">loading...</pre>
+          <h3>Power</h3>
+          <button onclick="rebootSystem()">Reboot</button>
+          <button onclick="shutdownSystem()">Shutdown</button>
+        </div>
+
+        <!-- Session export -- POST /api/session/export builds the zip
+             (AP list + probed clients + captures + logs), GET
+             /api/session/download?file=... serves it. -->
+        <div class="status-card">
+          <h3>Session export</h3>
+          <p>Bundles this run's APs seen, clients probed, captures, and
+             logs into one zip -- handy to grab right after a demo instead
+             of digging through the data dir by hand.</p>
+          <button onclick="exportSession()">Export session</button>
+          <div class="export-note" id="export-note"></div>
+        </div>
+
+        <div class="status-card">
+          <h3>Presenter view</h3>
+          <p>Opens a big, clean, auto-refreshing screen for talks -- client
+             count, captures, handshakes, active portal and the busiest device
+             -- with none of the admin controls. Put it on the projector.</p>
+          <button onclick="window.open('presenter.html','_blank')">🖥️ Open presenter view</button>
+        </div>
+
+        <div class="status-card">
+          <h3>Maintenance</h3>
+          <p>Bulk clears. These wipe <strong>data</strong> (logs, scan results,
+             captures, WIDS detections, DNS-seen) but <strong>keep your configs</strong>
+             -- Known Networks, SSID pool, client filters and spoof rules stay put.
+             Clear those individually from their own sections if you want them gone.</p>
+          <button class="clear-btn" onclick="clearData('all_logs','every log file (recon, capture, deauth, WPS, mana, DNS, WIDS, locate)')">🗑️ Clear all logs</button>
+          <button class="clear-btn danger" onclick="clearData('everything','ALL data on every tab -- logs, recon scans, captures, WIDS detections and DNS-seen (your configs are kept)')">🧹 Clear all data (every tab)</button>
+          <div id="maintenance-note" class="muted"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============== UPLINK TAB ============== -->
+    <!-- Lets the router get its OWN internet connection from Ethernet
+         WAN (interface "wan") or a WiFi network it joins as a client
+         (interface "wwan") -- same idea as a GL.iNet travel router's
+         repeater mode. Talks to /api/uplink/* in server.py, which in
+         turn drives OpenWrt's own uci/ifup/ifdown/iwinfo/ubus -- this
+         tab never touches the network stack directly. -->
+    <section id="uplink" class="tab-panel">
+      <h2>📶 WiFi Uplink</h2>
+      <p>Where this router's own internet connection comes from: the
+         Ethernet WAN port, or a WiFi network it joins as a client.
+         Only one is active at a time -- switching doesn't run both.</p>
+      <p>Each radio -- <strong>radio0</strong> (test_net) and
+         <strong>radio1</strong> (test_net_5g) -- can independently be
+         <strong>Off</strong>, a local AP, or the client (STA) side of
+         a WiFi uplink. A radio is only ever ONE of those three, never
+         more than one at a time.</p>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — WiFi Uplink &amp; radios</h4>
+          <p><strong>What it is:</strong> where you set what each radio <em>does</em>
+             and how the box gets its own internet. Three radios exist: <strong>radio0</strong>
+             (internal 2.4GHz, your AP), <strong>radio1</strong> (internal 5GHz —
+             locked on this hardware, usually greyed out), and the <strong>Alfa</strong>
+             (external USB, the shared attack/monitor adapter).</p>
+          <ul>
+            <li><strong>Radio roles</strong> — set a radio to AP (broadcast a
+                network), STA (join a network as client, for uplink), or Off.
+                radio0 is normally AP. Changes apply on the fly.</li>
+            <li><strong>AP SSID &amp; password</strong> — what your AP broadcasts.
+                Leave the password blank for an open network. Takes effect
+                immediately if the radio is already in AP role.</li>
+            <li><strong>Join QR (radio0 AP)</strong> — a scan-to-join code built
+                from radio0's current SSID/password. Click after changing the
+                SSID/password to refresh it. The password is encoded in the code,
+                so only show it when you want people to join.</li>
+            <li><strong>Alfa radio</strong> — a plain on/off for the external
+                adapter that Recon, Deauth, Capture, WPS, Mana, WIDS and Locate all
+                share. Turning it off is refused while any of those are running —
+                stop the job first. If attack tabs say "no interface", check this
+                is on.</li>
+            <li><strong>Active uplink / Connect a radio to a WiFi network</strong> —
+                give the box internet by joining an upstream network with a radio
+                in STA role (or just use Ethernet). Needed for anything that reaches
+                the internet; not needed for pure over-the-air attacks.</li>
+          </ul>
+          <p><strong>Order of operations:</strong> set radio0 to AP and set its
+             SSID/password here <em>first</em> — the <strong>Portal</strong> tab's
+             captive portal and the <strong>Traffic</strong> tab both operate on
+             radio0's AP. Turn the Alfa on here before using any attack/scan tab.</p>
+      </div>
+
+      <h3>Radio roles</h3>
+      <table id="radio-roles">
+        <thead><tr><th>Radio</th><th>Off</th><th>AP</th><th>STA</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>radio0 (test_net)</td>
+            <td><input type="radio" id="radio0-role-off" name="radio0-role" onchange="setRadioRole('radio0', 'off')"></td>
+            <td><input type="radio" id="radio0-role-ap" name="radio0-role" onchange="setRadioRole('radio0', 'ap')"></td>
+            <td><input type="radio" id="radio0-role-sta" name="radio0-role" onchange="setRadioRole('radio0', 'sta')"></td>
+          </tr>
+          <tr>
+            <td>radio1 (test_net_5g)</td>
+            <td><input type="radio" id="radio1-role-off" name="radio1-role" onchange="setRadioRole('radio1', 'off')"></td>
+            <td><input type="radio" id="radio1-role-ap" name="radio1-role" onchange="setRadioRole('radio1', 'ap')"></td>
+            <td><input type="radio" id="radio1-role-sta" name="radio1-role" onchange="setRadioRole('radio1', 'sta')"></td>
+          </tr>
+        </tbody>
+      </table>
+      <p id="radio-roles-state"></p>
+
+      <h3>AP SSID &amp; password</h3>
+      <p>Change what each radio's own AP broadcasts. Works no matter
+         which role a radio is in right now -- if it's already in AP
+         role this takes effect immediately ("on the fly"); otherwise
+         it's just saved for whenever you switch it to AP role later.
+         Leave <strong>Password</strong> blank to make that network
+         fully open (no password at all); typing one in and saving
+         requires at least 8 characters (WPA2's own minimum).</p>
+      <table id="radio-ap-config">
+        <thead><tr><th>Radio</th><th>SSID</th><th>Password</th><th>Currently</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td>radio0</td>
+            <td><input id="radio0-ap-ssid" placeholder="SSID"></td>
+            <td><input id="radio0-ap-password" type="password" placeholder="blank = open"></td>
+            <td id="radio0-ap-current">loading...</td>
+            <td><button onclick="saveApConfig('radio0')">Save</button></td>
+          </tr>
+          <tr>
+            <td>radio1</td>
+            <td><input id="radio1-ap-ssid" placeholder="SSID"></td>
+            <td><input id="radio1-ap-password" type="password" placeholder="blank = open"></td>
+            <td id="radio1-ap-current">loading...</td>
+            <td><button onclick="saveApConfig('radio1')">Save</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <p id="radio-ap-config-state"></p>
+
+      <h3>Join QR (radio0 AP)</h3>
+      <p class="muted">
+        A "scan to join" code built from radio0's current SSID/password --
+        point a phone camera at it to connect without typing. The password is
+        encoded in the code, so only put it on screen when you want people to
+        join. Click again after changing the SSID/password to refresh it.
+      </p>
+      <button onclick="showJoinQr('radio0')">Show / refresh join QR</button>
+      <p id="join-qr-caption" class="muted"></p>
+      <div id="join-qr"></div>
+
+      <h3>Alfa radio (attack/monitor)</h3>
+      <p>Separate from the two router radios above -- this is the
+         single external adapter Recon, Capture, WPS, Mana, WIDS, and
+         Locate all share, so it only gets a plain on/off switch
+         rather than off/AP/STA. Turning it off is refused while any
+         of those are still running -- stop the job first.</p>
+      <label><input type="radio" id="alfa-power-on" name="alfa-power" onchange="setAlfaPower(true)"> On</label>
+      <label><input type="radio" id="alfa-power-off" name="alfa-power" onchange="setAlfaPower(false)"> Off</label>
+      <p id="alfa-power-state"></p>
+
+      <h3>Active uplink</h3>
+      <div class="uplink-toggle">
+        <button id="uplink-mode-wan" onclick="setUplinkMode('wan')">Ethernet</button>
+        <button id="uplink-mode-radio0" onclick="setUplinkMode('radio0')">radio0 WiFi</button>
+        <button id="uplink-mode-radio1" onclick="setUplinkMode('radio1')">radio1 WiFi</button>
+      </div>
+      <p id="uplink-status">loading...</p>
+      <p id="uplink-portal"></p>
+
+      <h3>Connect a radio to a WiFi network</h3>
+      <label>Radio:
+        <select id="uplink-radio-select">
+          <option value="radio0">radio0</option>
+          <option value="radio1">radio1</option>
+        </select>
+      </label><br>
+      <button onclick="scanUplink()">Scan</button>
+      <table id="uplink-networks">
+        <thead><tr><th>SSID</th><th>Signal</th><th>Encryption</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <label>SSID: <input id="uplink-ssid" placeholder="pick from the list above, or type one"></label><br>
+      <label>Password (leave blank if open): <input id="uplink-password" type="password"></label><br>
+      <button onclick="connectUplink()">Connect</button>
+      <p id="uplink-connect-state"></p>
+    </section>
+
+    <!-- ============== RECON TAB ============== -->
+    <!-- Controls airodump-ng (passive scan). Start writes a timestamped
+         CSV+pcap into captures/; Stop kills it. The live log view at the
+         bottom polls /api/logs?job=recon so you can watch it work. -->
+    <section id="recon" class="tab-panel">
+      <h2>📡 Recon (airodump-ng)</h2>
+      <p>Passive scan across channels on the monitor interface. Builds a
+         list of nearby APs and clients — this is what you'd point WPS at
+         once you've picked a target BSSID.</p>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Recon (airodump-ng)</h4>
+          <p><strong>What it is:</strong> a passive survey of the airwaves using
+             <strong>airodump-ng</strong> on the Alfa in monitor mode. It listens
+             for beacons and probe/association frames and lists the APs and clients
+             around you. Pure listening — it transmits nothing. This is almost
+             always the <em>first</em> thing you run, because the rest of the rig
+             uses what Recon finds.</p>
+          <ul>
+            <li><strong>Discovered APs</strong> — nearby access points (BSSID,
+                channel, encryption, signal, network name). Pick your target's
+                BSSID/channel from here for Deauth, Capture, or WPS.</li>
+            <li><strong>Evil-twin watch</strong> — flags one network name appearing
+                under two or more BSSIDs — the signature of a look-alike AP. Can be
+                innocent (mesh/multi-AP), so it's a "worth a look", not proof.</li>
+            <li><strong>Clients seen</strong> — stations and what networks they've
+                probed for. Probe names reveal networks a phone remembers — the
+                seed list for a <strong>Mana</strong> rogue-AP demo.</li>
+            <li><strong>Seen before</strong> — history of APs across scans, so a
+                network that briefly appears is still on record.</li>
+            <li><strong>Live log</strong> — raw airodump output while it runs.</li>
+          </ul>
+          <p><strong>Works with:</strong> Recon feeds almost everything — the
+             network names in <strong>WIDS</strong> PMF tables, the known-vs-rogue
+             comparison in WIDS, the probe list for <strong>Mana</strong>, and the
+             target you hand to <strong>Deauth</strong>/<strong>Capture</strong>/
+             <strong>WPS</strong>. Run Recon, then stop it before starting another
+             Alfa tool (they share the one adapter).</p>
+      </div>
+
+      <button onclick="startRecon()">Start Recon</button>
+      <button onclick="stopRecon()">Stop Recon</button>
+      <p id="recon-state"></p>
+      <h3>Discovered APs</h3> <button class="clear-btn" onclick="clearData('recon','the recon scan (APs, clients, evil-twin)')">Clear entries</button>
+      <p>Click <strong>Target this</strong> on any row to send it straight to the WPS tab —
+         no more copying BSSIDs by hand.</p>
+      <table id="recon-aps">
+        <thead><tr><th>BSSID</th><th>Ch</th><th>Privacy</th><th>Power</th><th>ESSID</th><th>Vendor</th><th></th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <!-- Evil-twin watch: any network NAME (ESSID) that shows up under
+           more than one BSSID in the current scan -- the classic sign of
+           someone spoofing a real network to lure clients. It's a
+           "worth a look" flag, not proof: a real network with several
+           access points or a mesh will also show the same name on
+           multiple BSSIDs, so read it with that in mind. Only appears
+           when there's at least one conflicting name. -->
+      <div id="eviltwin-wrap" style="display:none;">
+        <h3>⚠️ Evil-twin watch</h3> <button class="clear-btn" onclick="clearData('recon','the recon scan (APs, clients, evil-twin)')">Clear entries</button>
+        <p class="muted">Network names being broadcast by more than one BSSID. Could be innocent
+           (multi-AP network / mesh) or a spoofed look-alike — worth a look either way.</p>
+        <table id="eviltwin-table">
+          <thead><tr><th>ESSID</th><th>BSSID</th><th>Ch</th><th>Power</th><th>Vendor</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h3>Clients seen</h3> <button class="clear-btn" onclick="clearData('recon','the recon scan (APs, clients, evil-twin)')">Clear entries</button>
+      <p>Every device the monitor interface has heard, whether or not
+         it's actually associated to an AP -- "Probed for" is which
+         SSIDs that device has gone looking for (a laptop asking "is
+         my home WiFi here?" even when it isn't). "Deauth this" sends
+         both the client's MAC and its associated AP's BSSID (and
+         channel, if that AP showed up above) straight to the Deauth
+         tab for a targeted, single-client deauth.</p>
+      <table id="recon-clients">
+        <thead><tr><th>MAC</th><th>Power</th><th>Associated BSSID</th><th>Probed for</th><th>Vendor</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Seen before</h3> <button class="clear-btn" onclick="clearData('recon_history','the \'seen before\' device history')">Clear entries</button>
+      <p>Every AP Recon has EVER seen, not just what's visible in the
+         current scan -- built up automatically in the background.
+         "Times seen" is roughly "how long has this stuck around",
+         not a literal session count. Useful for spotting something
+         that keeps reappearing over the course of a day (a rogue AP
+         that isn't always broadcasting, or the same unfamiliar device
+         showing up in different rooms).</p>
+      <button onclick="refreshReconHistory()">Refresh</button>
+      <button onclick="clearReconHistory()">Clear history</button>
+      <table id="recon-history">
+        <thead><tr><th>BSSID</th><th>ESSID</th><th>Vendor</th><th>First seen</th><th>Last seen</th><th>Times seen</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('recon','the recon log')">Clear entries</button>
+      <label><input type="checkbox" id="recon-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="recon-autoscroll" checked> Autoscroll</label>
+      <pre id="recon-log" class="log-view"></pre>
+    </section>
+
+    <section id="deauth" class="tab-panel">
+      <h2>💥 Deauth + Handshake Capture (aireplay-ng / airodump-ng)</h2>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Deauth + Handshake Capture</h4>
+          <p><strong>What it is:</strong> sends 802.11 <strong>deauthentication</strong>
+             frames (aireplay-ng) to knock a client off its AP, while airodump-ng
+             listens for the WPA handshake the client sends when it reconnects.
+             This is the classic "capture a handshake to crack later" move — and
+             also a Swiss-army trigger for other tabs.</p>
+          <ul>
+            <li><strong>Target</strong> — fill the AP BSSID + channel (copy from
+                <strong>Recon</strong>), and optionally a specific client MAC.
+                No client = broadcast deauth (knocks everyone off that AP).</li>
+            <li><strong>Live log</strong> — shows deauth frames going out and any
+                handshake airodump captures; a captured handshake lands in
+                <strong>Capture</strong>'s saved files.</li>
+          </ul>
+          <p><strong>A deauth is a trigger for three other demos:</strong></p>
+          <ol>
+            <li><strong>Handshakes</strong> — the reconnect produces the WPA
+                handshake (grab it here / see it under Capture).</li>
+            <li><strong>Client PMF</strong> (WIDS tab) — the reconnect is an
+                association request, which is how WIDS learns a client's PMF status.
+                Deauth a client, then watch it appear in Client PMF.</li>
+            <li><strong>Rogue AP</strong> — knocking clients off the real AP makes
+                them more likely to latch onto your <strong>Mana</strong> AP.</li>
+          </ol>
+          <p><strong>Note:</strong> a target with PMF <em>required</em> (see WIDS)
+             will ignore the deauth — check there first if a deauth "does nothing".
+             Uses the Alfa; stop other Alfa tabs first.</p>
+      </div>
+
+      <label>Target BSSID: <input id="deauth-bssid" placeholder="AA:BB:CC:DD:EE:FF"></label><br>
+      <label>Channel (optional): <input id="deauth-channel" placeholder="6"></label><br>
+      <label>Client MAC (optional, blank = everyone): <input id="deauth-client" placeholder="AA:BB:CC:DD:EE:FF"></label><br>
+      <button onclick="startDeauth()">Start</button>
+      <button onclick="stopDeauth()">Stop</button>
+      <p id="deauth-state"></p>
+      <p id="deauth-handshake" class="handshake-banner" style="display:none;">🎉 Handshake captured!</p>
+
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('deauth','the deauth log')">Clear entries</button>
+      <label><input type="checkbox" id="deauth-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="deauth-autoscroll" checked> Autoscroll</label>
+      <pre id="deauth-log" class="log-view"></pre>
+    </section>
+
+    <!-- ============== KTO TAB ============== -->
+    <section id="kto" class="tab-panel">
+      <h2>💣 KTO — flood tools (deauth / beacon / auth)</h2>
+
+      <div class="howto">
+        <h4>🐾 How to use this tab — KTO flood tools</h4>
+        <p><strong>What it is:</strong> three continuous Wi-Fi flood attacks, one at a
+           time. Pick a mode, fill the fields it needs, hit Start, and it runs until
+           you Stop it. All are pure disruption (no capture) — the counterpart to the
+           <strong>Deauth</strong> tab, which sends measured bursts to grab a handshake.</p>
+        <ul>
+          <li><strong>Deauth / disassoc flood</strong> (the original "TKO") —
+              aireplay-ng <code>--deauth 0</code>, hammering a target AP to keep its
+              clients knocked offline. Needs a <strong>Target BSSID</strong>; optional
+              <strong>Client</strong> (blank = everyone on that AP). Uses aireplay-ng
+              (always present).</li>
+          <li><strong>Beacon flood</strong> — spews fake AP beacons so the air fills
+              with bogus SSIDs. No target needed; optional fixed <strong>SSID</strong>
+              (blank = random names) and <strong>Channel</strong>.</li>
+          <li><strong>Auth flood</strong> — hammers a target AP with fake
+              authentication requests to exhaust its client table. Needs a
+              <strong>Target BSSID</strong>.</li>
+        </ul>
+        <p><strong>Channel</strong> locks the Alfa to the target's channel so the
+           frames land — set it whenever you know it (copy from <strong>Recon</strong>).</p>
+        <p><strong>Best paired demo:</strong> start a flood, then watch your own
+           <strong>WIDS</strong> tab light up (a deauth flood fires the deauth-flood
+           alert) — send-and-detect end to end. And it's the counterpoint to
+           <strong>PMF</strong>: a deauth flood bounces off PMF-required clients.</p>
+        <p><strong>Use responsibly:</strong> these are jammer-grade DoS attacks — only
+           run them against networks and devices you own or are authorized to test.
+           Uses the Alfa; stop other Alfa tabs first.</p>
+      </div>
+
+      <label>Mode:
+        <select id="kto-mode" onchange="updateKtoFields()">
+          <option value="deauth">Deauth / disassoc flood</option>
+          <option value="beacon">Beacon flood (mdk4)</option>
+          <option value="auth">Auth flood (mdk4)</option>
+        </select>
+      </label><br>
+      <label class="kto-field kto-bssid-field">Target BSSID: <input id="kto-bssid" placeholder="AA:BB:CC:DD:EE:FF"></label>
+      <label class="kto-field kto-ssid-field">SSID (blank = random): <input id="kto-ssid" placeholder="FreeWiFi"></label>
+      <label class="kto-field kto-channel-field">Channel: <input id="kto-channel" placeholder="6"></label>
+      <label class="kto-field kto-client-field">Client MAC (optional, blank = everyone): <input id="kto-client" placeholder="AA:BB:CC:DD:EE:FF"></label>
+      <br>
+      <button onclick="startKto()">Start flood</button>
+      <button onclick="stopKto()">Stop</button>
+      <p id="kto-state"></p>
+
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('kto','the KTO flood log')">Clear entries</button>
+      <label><input type="checkbox" id="kto-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="kto-autoscroll" checked> Autoscroll</label>
+      <pre id="kto-log" class="log-view"></pre>
+    </section>
+
+    <!-- ============== CAPTURE TAB ============== -->
+    <!-- Controls tcpdump. Start writes a timestamped .pcap into captures/;
+         Stop kills it. The capture list below shows every file saved so
+         far (from both this tab and recon), so you can keep track of what
+         you've got to pull off and analyze elsewhere. -->
+    <section id="capture" class="tab-panel">
+      <h2>💾 Packet Capture (tcpdump)</h2>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Packet Capture (tcpdump)</h4>
+          <p><strong>What it is:</strong> a raw <strong>tcpdump</strong> capture to
+             a <code>.pcap</code> file on the mSATA — start it, let it run, stop it,
+             download the file for Wireshark later. This is the "grab everything to
+             disk" capture, separate from the quick on-box analysis on the
+             <strong>Traffic</strong> tab.</p>
+          <ul>
+            <li><strong>Start/stop</strong> — begins capturing on the monitor
+                interface; the resulting file appears below.</li>
+            <li><strong>Saved captures</strong> — every pcap on disk, with a
+                download link. Includes handshakes caught via the
+                <strong>Deauth</strong> tab.</li>
+          </ul>
+          <p><strong>Which capture do I want?</strong> Use <em>this</em> tab when you
+             want the actual packets saved to analyze elsewhere (handshakes,
+             full traffic). Use the <strong>Traffic</strong> tab when you want an
+             instant on-screen breakdown (protocols/top-talkers/device names) and
+             don't need the raw file. Uses the Alfa; stop other Alfa tabs first.</p>
+      </div>
+
+      <button onclick="startCapture()">Start Capture</button>
+      <button onclick="stopCapture()">Stop Capture</button>
+      <p id="capture-state"></p>
+      <h3>Saved captures</h3> <button class="clear-btn" onclick="clearData('captures','all saved packet captures (.pcap files)')">Clear entries</button>
+      <button onclick="refreshCaptures()">Refresh list</button>
+      <table id="capture-list">
+        <thead><tr><th>File</th><th>Size (KB)</th><th>Modified</th><th></th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <!-- ============== WPS TAB ============== -->
+    <!-- Controls reaver. You have to supply the target BSSID yourself
+         (copy it from the Recon tab's log once you've spotted a target)
+         — channel is optional, reaver will hop and find it if you leave
+         it blank. -->
+    <section id="wps" class="tab-panel">
+      <h2>🔓 WPS Attack (reaver)</h2>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — WPS Attack (reaver)</h4>
+          <p><strong>What it is:</strong> attacks <strong>WPS</strong> (WiFi Protected
+             Setup) on an AP using <strong>reaver</strong> — the feature that lets
+             people connect with an 8-digit PIN. Weak/old implementations let that
+             PIN be brute-forced, which recovers the WPA passphrase. Only works
+             against APs with WPS enabled.</p>
+          <ul>
+            <li><strong>Target</strong> — the AP BSSID + channel (from
+                <strong>Recon</strong>). Pick an AP that actually advertises WPS.</li>
+            <li><strong>Live log</strong> — reaver's progress; this is slow (minutes
+                to hours) and many modern APs rate-limit or lock out after failed
+                PINs, so expect it to stall on hardened targets.</li>
+          </ul>
+          <p><strong>Works with:</strong> <strong>Recon</strong> first to find a
+             WPS-capable target. Uses the Alfa; stop other Alfa tabs first.</p>
+      </div>
+
+      <label>Target BSSID: <input id="wps-bssid" placeholder="AA:BB:CC:DD:EE:FF"></label><br>
+      <label>Channel (optional): <input id="wps-channel" placeholder="6"></label><br>
+      <button onclick="startWps()">Start</button>
+      <button onclick="stopWps()">Stop</button>
+      <p id="wps-state"></p>
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('wps','the WPS log')">Clear entries</button>
+      <label><input type="checkbox" id="wps-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="wps-autoscroll" checked> Autoscroll</label>
+      <pre id="wps-log" class="log-view"></pre>
+    </section>
+
+    <!-- ============== MANA TAB ============== -->
+    <!-- Controls hostapd-mana on its own AP interface (mana0), separate
+         from the monitor interface Recon/Capture/WPS use. Config path is
+         optional -- leave blank to use the sample conf shipped at
+         /etc/hostapd-mana/mana-sample.conf. -->
+    <section id="mana" class="tab-panel">
+      <h2>🦊 Mana (hostapd-mana)</h2>
+      <p>KARMA/MANA rogue-AP mode: responds to probe requests as whatever
+         SSIDs nearby devices are already looking for. Runs on its own
+         AP interface (mana0) on the Alfa -- doesn't touch mon0 or the
+         onboard-radio captive portal.</p>
+      <p>Default: answers and lets anyone associate ("automatic
+         everything"). To restrict actual association to specific
+         devices while still seeing/logging every probe, copy a MAC from
+         the table below into mana-allowed-macs.txt, uncomment the
+         mana_macacl/macaddr_acl/accept_mac_file lines at the bottom of
+         the config, then Reload.</p>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Mana (hostapd-mana rogue AP)</h4>
+          <p><strong>What it is:</strong> stands up a <strong>rogue access point</strong>
+             with <strong>hostapd-mana</strong> (a karma-style attack). It can answer
+             the probe requests phones broadcast ("is &lt;network I know&gt; here?")
+             and pretend to be those networks, so devices auto-join your AP thinking
+             it's one they trust. This is the headline rogue-AP demo.</p>
+          <ul>
+            <li><strong>Start/stop</strong> — brings the mana AP (mana0) up or down.</li>
+            <li><strong>SSID Pool</strong> — the list of network names mana will
+                respond to / beacon. Seed it from the probe names in
+                <strong>Recon → Clients seen</strong> for a convincing demo.</li>
+            <li><strong>Client Filters</strong> — allow/deny specific client MACs,
+                so you can target just your own demo device and leave bystanders
+                alone (good etiquette at a conference).</li>
+            <li><strong>Probed SSIDs seen</strong> — networks devices are actively
+                asking for right now — live fuel for the pool.</li>
+            <li><strong>Live log</strong> — associations and mana activity.</li>
+          </ul>
+          <p><strong>Typical flow:</strong> Recon to harvest probe names → add them
+             to the SSID Pool → (optionally) deauth targets on <strong>Deauth</strong>
+             so they drop the real AP and join yours → once clients are on mana0,
+             use the <strong>DNS</strong> tab to spoof lookups. Uses the Alfa; stop
+             other Alfa tabs first.</p>
+      </div>
+
+      <label>Config path (optional): <input id="mana-config" placeholder="/etc/hostapd-mana/mana-sample.conf"></label><br>
+      <button onclick="startMana()">Start</button>
+      <button onclick="stopMana()">Stop</button>
+      <button onclick="reloadMana()">Reload config</button>
+      <p id="mana-state"></p>
+
+      <!-- SSID POOL: a whitelist of SSIDs mana will impersonate. Empty
+           list = feature off (mana's normal "respond to everything"
+           behavior). Takes effect on the next Start or Reload above,
+           not instantly -- the server patches the conf file right
+           before launching hostapd-mana. -->
+      <h3>SSID Pool</h3> <button class="clear-btn" onclick="clearData('ssid_pool','the Mana SSID pool')">Clear entries</button>
+      <p>Optional whitelist: when this list has anything in it, mana
+         ONLY impersonates SSIDs on this list, instead of every SSID any
+         nearby device probes for. Leave empty to keep the default
+         "respond to everything" behavior. Changes apply on the next
+         <strong>Start</strong> or <strong>Reload config</strong> above.</p>
+      <div class="pool-add-row">
+        <input id="mana-pool-input" placeholder="SSID to add">
+        <button onclick="addManaPoolSsid()">Add</button>
+        <button onclick="captureManaPool()" title="Pull in every SSID currently visible in Recon + every SSID mana has seen probed">Capture from Recon/Probes</button>
+      </div>
+      <ul id="mana-pool-list" class="chip-list"></ul>
+
+      <!-- CLIENT FILTERS: allow/deny by MAC. "off" = no filtering
+           (default). mana_macacl=1 means a denied MAC gets NO response
+           at all, not just no association -- see apply_mana_directives()
+           in server.py for exactly which hostapd-mana directives this
+           maps to. -->
+      <h3>Client Filters</h3> <button class="clear-btn" onclick="clearData('client_filters','the Mana client allow/deny filters')">Clear entries</button>
+      <p>Optional MAC filtering. <strong>Off</strong>: no filtering (default).
+         <strong>Allow-list</strong>: ONLY these MACs get a response from
+         mana at all. <strong>Deny-list</strong>: everyone EXCEPT these MACs
+         gets a response. Also applies on the next Start/Reload.</p>
+      <label><input type="radio" name="mana-filter-mode" value="off" onchange="setManaFilterMode('off')"> Off</label>
+      <label><input type="radio" name="mana-filter-mode" value="allow" onchange="setManaFilterMode('allow')"> Allow-list</label>
+      <label><input type="radio" name="mana-filter-mode" value="deny" onchange="setManaFilterMode('deny')"> Deny-list</label>
+      <div class="pool-add-row">
+        <input id="mana-filter-input" placeholder="AA:BB:CC:DD:EE:FF">
+        <button onclick="addManaFilterMac()">Add MAC</button>
+      </div>
+      <ul id="mana-filter-list" class="chip-list"></ul>
+
+      <h3>Probed SSIDs seen</h3> <button class="clear-btn" onclick="clearData('mana','the Mana log')">Clear entries</button>
+      <p>Read-only -- every SSID/MAC pair mana has actually seen probed
+         for, parsed live from the log. Copy a MAC and paste it into
+         mana-allowed-macs.txt to add it to the allow-list; who actually
+         gets to associate is still controlled by that file, not by this
+         table.</p>
+      <table id="mana-probed">
+        <thead><tr><th>SSID</th><th>MAC</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('mana','the Mana log')">Clear entries</button>
+      <label><input type="checkbox" id="mana-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="mana-autoscroll" checked> Autoscroll</label>
+      <pre id="mana-log" class="log-view"></pre>
+    </section>
+
+    <!-- ============== DNS TAB ============== -->
+    <!-- Standalone dnsmasq instance bound ONLY to mana0 -- a separate
+         process from the router's own system dnsmasq, so your real
+         LAN/captive-portal DHCP+DNS is untouched. Provides DHCP so
+         devices associated to mana0 get actual connectivity, logs every
+         DNS query, and can spoof specific domains via the config file's
+         address=/domain/ip lines (edit the file to add targets --
+         nothing is spoofed by default). Requires Mana to be running. -->
+    <section id="mana_dns" class="tab-panel">
+      <h2>🌐 DNS (dnsmasq on mana0)</h2>
+      <p>DHCP + DNS for clients associated to mana0, with query logging
+         and optional DNS spoofing (edit the config's address= lines).
+         Start Mana first -- this needs mana0 actually broadcasting.</p>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — DNS (dnsmasq on mana0)</h4>
+          <p><strong>What it is:</strong> controls <strong>DNS spoofing</strong> for
+             clients connected to your <strong>Mana</strong> rogue AP (mana0). Once a
+             device is on your AP, you answer its DNS lookups — so you can point any
+             domain at a page you control. This only affects mana0 clients.</p>
+          <ul>
+            <li><strong>Active spoof rules</strong> — domain → IP overrides dnsmasq
+                is serving (e.g. send everything to a landing page). Add/remove
+                rules here.</li>
+            <li><strong>Live log</strong> — DNS activity on mana0.</li>
+          </ul>
+          <p><strong>Prerequisite:</strong> start <strong>Mana</strong> and get a
+             client onto mana0 first — there's nobody to answer for otherwise.
+             This is the rogue-AP sibling of the <strong>Traffic → DNS seen</strong>
+             panel, which passively <em>logs</em> lookups on your <em>normal</em>
+             radio0 AP rather than spoofing them.</p>
+      </div>
+
+      <label>Config path (optional): <input id="mana_dns-config" placeholder="/mnt/data/kitsune-dashboard/dnsmasq/dnsmasq-mana-sample.conf"></label><br>
+      <button onclick="startManaDns()">Start</button>
+      <button onclick="stopManaDns()">Stop</button>
+      <button onclick="reloadManaDns()">Reload config</button>
+      <p id="mana_dns-state"></p>
+      <h3>Active spoof rules</h3> <button class="clear-btn" onclick="clearData('spoof_rules','the DNS spoof rules (applies on next DNS restart)')">Clear entries</button>
+      <p>Read-only -- reflects whatever address=/domain/ip lines are in
+         the config file right now. Edit the file, then Reload config,
+         to change this.</p>
+      <table id="mana_dns-rules">
+        <thead><tr><th>Domain</th><th>Spoofed IP</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('dns_log','the DNS log')">Clear entries</button>
+      <label><input type="checkbox" id="mana_dns-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="mana_dns-autoscroll" checked> Autoscroll</label>
+      <pre id="mana_dns-log" class="log-view"></pre>
+    </section>
+
+    <!-- ============== WIDS TAB ============== -->
+    <!-- Passive Wireless Intrusion Detection: wids_monitor.py (its own
+         standalone script, started/stopped as its own job on mon0)
+         only ever LISTENS -- it never transmits a frame. It watches for
+         deauth/disassoc floods, reports each nearby AP's PMF (802.11w)
+         posture, and diffs every Recon scan against the "known
+         networks" list below to catch an evil twin or a weakened
+         network. -->
+    <section id="wids" class="tab-panel">
+      <h2>🛰️ WIDS (passive monitoring)</h2>
+      <p>Listens on the monitor interface for signs of the very attacks
+         this box is capable of -- deauth floods, evil-twin/rogue APs,
+         and networks whose encryption has quietly gotten weaker. Never
+         transmits anything; this tab is read-only by design.</p>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — WIDS (Wireless Intrusion Detection System)</h4>
+          <p><strong>What it is:</strong> the <em>defensive</em> tab. WIDS passively
+             watches the air (Alfa in monitor mode) and reports attacks and posture
+             rather than launching them: deauth floods, rogue/look-alike APs, and
+             whether APs and clients use PMF (Protected Management Frames, 802.11w).
+             It's also how you demo "here's what an attacker's own attacks look like
+             from the other side".</p>
+          <ul>
+            <li><strong>Known Networks</strong> — your allow-list of trusted
+                SSID/BSSID pairs. Anything broadcasting a known name from an
+                <em>unknown</em> BSSID triggers a rogue-AP alert — so fill this in
+                first for rogue detection to mean anything.</li>
+            <li><strong>Alerts</strong> — deauth floods, <strong>beacon floods</strong>,
+                <strong>auth floods</strong>, rogue APs, and privacy downgrades as
+                they're detected. The tab flashes when one fires. These are the
+                detect half of the <strong>KTO</strong> flood tool's three modes —
+                run a flood there and watch the matching alert appear here.
+                (Channel Switch Announcement detection lives on its own
+                <strong>CSA</strong> tab, with simple/corroborated modes — it still
+                runs off this same WIDS monitor, so start the monitor here.)</li>
+            <li><strong>PMF posture</strong> — each nearby <em>AP</em> and whether it
+                advertises 802.11w as required / capable / disabled / n-a. Network
+                name, channel, signal and vendor are filled in from
+                <strong>Recon</strong>; APs aren't on your network so they have no
+                IP/hostname. <em>Required</em> is the only setting that actually
+                blocks the <strong>Deauth</strong> tab.</li>
+            <li><strong>Client PMF (deauth susceptibility)</strong> — each
+                <em>client</em> seen joining an AP and whether <em>it</em> has PMF
+                on. <em>required</em> = a deauth against it will fail; <em>disabled/
+                n-a</em> = it'll work. Hostname + IP are filled in from your DHCP
+                leases when the client is on your own network. A client only appears
+                when it (re)associates, so <strong>deauth it</strong> to force a
+                reconnect and make it show up.</li>
+            <li><strong>Locate</strong> — a live RSSI "hotter/colder" meter for one
+                MAC (the ham-radio fox-hunt technique). Click a Locate button in any
+                table above, or type a MAC, to physically find a device.</li>
+          </ul>
+          <p><strong>Order of operations:</strong> run <strong>Recon</strong> once so
+             network names fill in → load <strong>Known Networks</strong> → start
+             WIDS monitoring. To populate Client PMF on demand, pop over to
+             <strong>Deauth</strong>, knock a client off, and watch it reassociate.
+             Uses the Alfa; stop other Alfa tabs first.</p>
+      </div>
+
+      <button onclick="startWids()">Start</button>
+      <button onclick="stopWids()">Stop</button>
+      <label><input type="checkbox" id="wids-alert-ping" checked> 🔔 Alert ping
+        (beep + flash the WIDS tab when a brand-new alert fires)</label>
+      <p id="wids-state"></p>
+
+      <h3>Known Networks</h3> <button class="clear-btn" onclick="clearData('known_networks','your Known Networks allow-list')">Clear entries</button>
+      <p>The baseline alerts get compared against. A network here needs
+         an <strong>unrecognized BSSID using one of these SSIDs</strong>,
+         or (if you saved an expected encryption type) a
+         <strong>weaker encryption type than expected</strong>, to
+         trigger an alert.</p>
+      <div class="pool-add-row">
+        <input id="wids-known-ssid" placeholder="SSID">
+        <input id="wids-known-bssid" placeholder="AA:BB:CC:DD:EE:FF">
+        <input id="wids-known-privacy" placeholder="Privacy (optional, e.g. WPA2)">
+        <button onclick="addWidsKnownNetwork()">Add</button>
+        <button onclick="captureWidsKnown()" title="Trust every AP currently visible in the latest Recon scan">Trust everything in Recon</button>
+      </div>
+      <ul id="wids-known-list" class="chip-list"></ul>
+
+      <h3>Alerts</h3> <button class="clear-btn" onclick="clearData('wids','ALL WIDS detections (alerts, PMF posture and client PMF share one log)')">Clear entries</button>
+      <p>Newest first. Persists across Start/Stop -- this table IS the
+         alert history, and it's what gets written into Session Export's
+         report.</p>
+      <table id="wids-alerts">
+        <thead><tr><th>Time</th><th>Kind</th><th>Details</th><th></th><th>Locate</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>PMF posture</h3> <button class="clear-btn" onclick="clearData('wids','ALL WIDS detections (alerts, PMF posture and client PMF share one log)')">Clear entries</button>
+      <p>Whether each nearby AP actually seen broadcasting advertises
+         802.11w (Management Frame Protection) as required, capable/
+         optional, disabled, or not applicable (open/WEP network, where
+         PMF doesn't apply). Required is the only setting that actually
+         blocks the deauth attack on the Deauth tab.</p>
+      <table id="wids-pmf">
+        <thead><tr><th>BSSID</th><th>Network</th><th>PMF</th><th>Ch</th><th>Signal</th><th>Vendor</th><th>IP</th><th>Hostname</th><th>Rand?</th><th>Locate</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Client PMF (deauth susceptibility)</h3> <button class="clear-btn" onclick="clearData('wids','ALL WIDS detections (alerts, PMF posture and client PMF share one log)')">Clear entries</button>
+      <p>Whether each <strong>client</strong> seen joining an AP has PMF
+         (802.11w) on, read from its own association request. This is the
+         flip side of the table above: <strong>required</strong> means a
+         deauth against that client will <em>fail</em>; <strong>disabled</strong>
+         or <strong>n/a</strong> means it'll work. A client only shows up
+         here when it (re)associates -- deauthing it from the Deauth tab
+         forces a reconnect, which is a quick way to make it appear.</p>
+      <table id="wids-client-pmf">
+        <thead><tr><th>Client</th><th>Hostname</th><th>IP</th><th>PMF</th><th>Joined AP</th><th>Network</th><th>Vendor</th><th>Rand?</th><th>Locate</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <!-- LOCATE: a live, single-number RSSI meter for one MAC -- the
+           ham-radio "fox hunt" technique, not real triangulation.
+           Click a Locate button above to fill this in and start it,
+           or type a MAC in by hand (e.g. from a Recon table row that
+           looks suspicious but hasn't tripped an alert yet). -->
+      <h3>📍 Locate</h3> <button class="clear-btn" onclick="clearData('locate','the Locate log')">Clear entries</button>
+      <p>Walk toward a stronger reading, away from a weaker one -- same
+         idea as a ham radio fox hunt, just reading the number instead
+         of a dedicated direction-finding antenna. This never
+         transmits anything, it only listens.</p>
+      <div class="pool-add-row">
+        <input id="locate-mac" placeholder="AA:BB:CC:DD:EE:FF">
+        <label>Filter:
+          <select id="locate-filter">
+            <option value="any">Any frame from this MAC</option>
+            <option value="deauth">Only its deauth/disassoc frames</option>
+          </select>
+        </label>
+        <button onclick="startLocate()">Start</button>
+        <button onclick="stopLocate()">Stop</button>
+      </div>
+      <p id="locate-state"></p>
+      <div id="locate-meter" class="locate-meter">
+        <div class="locate-reading">
+          <span id="locate-dbm">--</span> <span class="locate-unit">dBm</span>
+        </div>
+        <div class="locate-bar-track">
+          <div id="locate-bar-fill" class="locate-bar-fill"></div>
+        </div>
+        <!-- Live signal history: pollLocateRssi() pushes each reading
+             into a buffer and drawLocateSparkline() redraws this canvas,
+             so you can see the trend (getting warmer / colder) as you
+             walk around, not just the single current number. -->
+        <canvas id="locate-spark" width="320" height="56" class="locate-spark"></canvas>
+        <p id="locate-sub">Not running.</p>
+      </div>
+
+      <h3>Live log</h3> <button class="clear-btn" onclick="clearData('wids','ALL WIDS detections (alerts, PMF posture and client PMF share one log)')">Clear entries</button>
+      <label><input type="checkbox" id="wids-autorefresh" checked> Auto-refresh</label>
+      <label><input type="checkbox" id="wids-autoscroll" checked> Autoscroll</label>
+      <pre id="wids-log" class="log-view"></pre>
+    </section>
+
+    <!-- ============== CSA TAB ============== -->
+    <section id="csa" class="tab-panel">
+      <h2>CSA — Channel Switch Announcement detection</h2>
+      <div class="howto">
+        <h4>🐾 How to use this tab — CSA detection</h4>
+        <p><strong>What it is:</strong> a focused detector for <strong>Channel
+           Switch Announcement</strong> attacks. A CSA is a legitimate 802.11
+           feature — an AP tells its clients "I'm moving to channel X, follow me"
+           — but an attacker can <em>spoof</em> it from a real AP's BSSID to herd
+           clients onto another channel. It's a sneaky DoS that, unlike a deauth,
+           <strong>works even against PMF-protected clients</strong> (pair this
+           with the WIDS Client PMF table to show that contrast).</p>
+        <p><strong>Prerequisite:</strong> CSA detection runs inside the WIDS
+           monitor, so <strong>start the WIDS monitor on the WIDS tab first</strong>
+           (both use the Alfa). It only hears CSAs on the channel the Alfa is
+           currently on, so monitor on (or near) the target's channel.</p>
+        <p><strong>Pick a mode</strong> with the toggle — it takes effect within
+           one scan window:</p>
+        <ul>
+          <li><strong>Simple</strong> — flags <em>any</em> CSA whose BSSID isn't in
+              your <strong>Known Networks</strong> (set those on the WIDS tab).
+              Fires the instant a rogue AP sends a CSA — great for a live
+              "watch it catch it" demo — but noisy in the real world, because
+              legit APs you haven't baselined will trip it.</li>
+          <li><strong>Corroborated</strong> — only considers CSAs from <em>known</em>
+              APs, then waits to see what actually happens: if the AP really turns
+              up on the channel it announced, that's legit and nothing fires. If it
+              keeps beaconing on the <em>wrong</em> channel past the deadline, the
+              real AP never moved — that's the spoofed-CSA signature, and it flags.
+              Far fewer false positives, but it needs a couple of windows to decide,
+              so it's slower to demo.</li>
+        </ul>
+        <p><strong>Sections:</strong> <strong>Send CSA</strong> injects a spoofed CSA
+           so you can watch your own detector catch it live. <strong>Flagged
+           detections</strong> is the main alert list. <strong>Pending
+           verification</strong> only appears in corroborated mode — the known APs
+           that announced a move and are being watched right now.</p>
+        <p><strong>Honest caveat:</strong> with one radio on a fixed channel,
+           corroborated mode confirms a spoof best when the AP stays put on the
+           channel you're watching; if an AP legitimately moves out of earshot we
+           mark it "unverified" rather than crying wolf.</p>
+      </div>
+
+      <h3>Send CSA (test injector)</h3>
+      <p class="muted">
+        Inject a spoofed Channel Switch Announcement so you can watch the detector
+        below catch it in real time. Start the <strong>WIDS monitor</strong> (WIDS
+        tab) first so it's listening — the injector transmits on the same monitor
+        interface it's receiving on. In <em>simple</em> mode, spoof any BSSID that
+        isn't in Known Networks and it flags instantly; in <em>corroborated</em>
+        mode, spoof a <em>known</em> AP's BSSID (announcing a move it won't make) and
+        it flags after the verify deadline.
+      </p>
+      <label>Spoof BSSID: <input id="csa-bssid" placeholder="AA:BB:CC:DD:EE:FF" style="width:14em"></label><br>
+      <label>Current channel (transmit on): <input id="csa-cur" placeholder="6" style="width:4em"></label><br>
+      <label>Announce move to channel: <input id="csa-new" placeholder="11" style="width:4em"></label><br>
+      <label>SSID (optional): <input id="csa-ssid" placeholder="RealAP" style="width:12em"></label><br>
+      <label>Frames to send: <input type="number" id="csa-tx-count" value="40" min="1" max="500" step="1" style="width:5em"></label><br>
+      <button id="csa-send-btn" onclick="sendCsa()">Send CSA burst</button>
+      <p id="csa-send-state" class="muted"></p>
+
+      <h3>Detection mode</h3>
+      <div class="switch-row">
+        <label><input type="radio" name="csa-mode" value="simple" onchange="setCsaMode('simple')"> Simple (flag any un-baselined CSA)</label>
+        <label><input type="radio" name="csa-mode" value="corroborated" onchange="setCsaMode('corroborated')"> Corroborated (verify the move actually happens)</label>
+      </div>
+      <p id="csa-state" class="muted"></p>
+
+      <h3>Flagged detections</h3> <button class="clear-btn" onclick="clearData('csa','the CSA detection log (flagged + pending)')">Clear entries</button>
+      <table id="csa-flagged">
+        <thead><tr><th>BSSID</th><th>Vendor</th><th>Announced ch</th><th>Observed ch</th><th>Mode</th><th>Why</th><th>When</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Pending verification (corroborated)</h3>
+      <p class="muted">Known APs that announced a channel move; waiting to confirm whether it actually happens.</p>
+      <table id="csa-pending">
+        <thead><tr><th>BSSID</th><th>Vendor</th><th>Target ch</th><th>Status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <!-- ============== PMF TAB ============== -->
+    <section id="pmf" class="tab-panel">
+      <h2>PMF — Protected Management Frames live test</h2>
+      <div class="howto">
+        <h4>🐾 How to use this tab — PMF deauth test</h4>
+        <p><strong>What it is:</strong> a live, hands-on demo of what <strong>PMF
+           (Protected Management Frames, 802.11w)</strong> actually does. PMF's whole
+           job is to stop spoofed deauth/disassoc attacks. This tab fires a
+           <em>spoofed</em> deauth at a client on your own AP and shows you, in real
+           time, whether it worked:</p>
+        <ul>
+          <li><strong>Not protected</strong> → the client gets knocked off (and
+              usually reconnects). The deauth landed.</li>
+          <li><strong>PMF-protected</strong> → the client ignores the spoofed deauth
+              and stays connected. That's 802.11w doing its job.</li>
+        </ul>
+        <p><strong>How it decides:</strong> it reads your AP's station table before
+           and after. If the client's <em>connected time</em> resets (it reconnected)
+           or it vanishes, the deauth worked. If the connected time just keeps
+           climbing, the client never dropped — protected.</p>
+        <p><strong>Steps:</strong></p>
+        <ol>
+          <li>Connect a test device to <em>your</em> Kitsune AP (this test only
+              works on clients of your own AP — that's how it can read the station
+              table to see the effect).</li>
+          <li>Make sure the <strong>Alfa is on</strong> (Uplink tab) and <strong>no
+              other Alfa tool is running</strong> (Recon/WIDS/Mana/etc. — the test
+              needs the Alfa to inject, and it'll say so if something's using it).</li>
+          <li>Pick the client below (or type its MAC), set a burst size, and hit
+              <strong>Run deauth test</strong>. Watch the verdict.</li>
+        </ol>
+        <p><strong>Great paired demo:</strong> flip your AP's PMF setting off, run the
+           test (it lands), flip PMF to required, run it again (it's ignored) — same
+           attack, opposite result. And it ties to the WIDS <strong>Client PMF</strong>
+           table, which <em>predicts</em> this from the client's association request.</p>
+      </div>
+
+      <h3>Clients on your AP</h3> <button class="clear-btn" onclick="loadPmfClients()">Refresh</button>
+      <table id="pmf-clients">
+        <thead><tr><th>Client</th><th>Vendor</th><th>Signal</th><th>On</th><th>Test</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Manual target</h3>
+      <div class="switch-row">
+        <label>Client MAC <input id="pmf-mac" placeholder="AA:BB:CC:DD:EE:FF" style="width:14em"></label>
+        <label>Deauth burst <input type="number" id="pmf-count" value="10" min="1" max="32" step="1" style="width:4em"></label>
+        <button id="pmf-go" onclick="runPmfTest()">Run deauth test</button>
+      </div>
+
+      <h3>Result</h3>
+      <div id="pmf-result" class="muted">Pick a client and run the test.</div>
+    </section>
+
+    <!-- ============== LOGS TAB ============== -->
+    <!-- A simple switcher to view any job's log in full, without needing
+         that job's own tab open or running. -->
+    <section id="logs" class="tab-panel">
+      <h2>📜 Logs</h2>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Logs</h4>
+          <p><strong>What it is:</strong> the raw log files behind every tool in one
+             place — recon, capture, deauth, WPS, mana, DNS, WIDS, the dashboard
+             itself. When something misbehaves or a job won't start, this is where
+             the actual error text lives.</p>
+          <ul>
+            <li>Pick a log to tail its most recent lines.</li>
+            <li>If a tab's feature "does nothing", read its log here — the real
+                reason (adapter busy, bad target, permission) is almost always
+                printed.</li>
+          </ul>
+          <p><strong>Works with:</strong> pairs with the <strong>Status → Jobs</strong>
+             panel — Jobs tells you <em>whether</em> something's running, Logs tells
+             you <em>what it's doing or why it failed</em>.</p>
+      </div>
+
+      <label>Job:
+        <select id="logs-job" onchange="refreshLogs()">
+          <option value="recon">recon</option>
+          <option value="capture">capture</option>
+          <option value="deauth">deauth</option>
+          <option value="wps">wps</option>
+          <option value="mana">mana</option>
+          <option value="mana_dns">mana_dns</option>
+          <option value="wids">wids</option>
+          <option value="locate">locate</option>
+        </select>
+      </label>
+      <button onclick="refreshLogs()">Refresh</button>
+      <pre id="logs-view" class="log-view"></pre>
+    </section>
+
+    <section id="traffic" class="tab-panel">
+      <h2>📡 Traffic</h2>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Traffic analysis</h4>
+          <p><strong>What it is:</strong> passive analysis of traffic from clients on
+             your <em>own</em> AP (radio0), done on-box. Unlike the raw
+             <strong>Capture</strong> tab, nothing here saves packets to crack later
+             — it summarizes what devices are doing right now. All read-only; it
+             sends nothing.</p>
+          <ul>
+            <li><strong>DNS seen</strong> — domains your AP's clients are looking up.
+                <strong>Off by default</strong> (logging lookups is sensitive) — flip
+                it on for a demo, off when done. Note: devices using encrypted DNS /
+                iCloud Private Relay only leak a little here, which is itself a good
+                teaching point.</li>
+            <li><strong>Channel busy</strong> — how congested each channel is, from
+                the radio's airtime survey. Best data while a <strong>Recon</strong>
+                scan is running (it hops channels).</li>
+            <li><strong>Traffic analysis</strong> — set a capture length and hit
+                <strong>Capture &amp; analyze</strong> for a one-shot breakdown:
+                <strong>Protocols</strong> (what's in use), <strong>Top talkers</strong>
+                (busiest devices by bytes), and <strong>Device discovery</strong>
+                (names/services phones &amp; TVs broadcast via mDNS/SSDP). Have a
+                device browsing while you capture.</li>
+          </ul>
+          <p><strong>Note:</strong> this watches <em>your AP's</em> clients, so it
+             pairs naturally with people joining via the <strong>Uplink</strong> Join
+             QR or the <strong>Portal</strong> captive page. It does not use the Alfa,
+             so it can run alongside an Alfa attack tab.</p>
+      </div>
+
+      <h3>DNS seen</h3> <button class="clear-btn" onclick="clearData('dns_seen','the DNS-seen list')">Clear entries</button>
+      <label class="switch-row">
+        <input type="checkbox" id="dns-logging" onchange="toggleDnsLogging()">
+        Log DNS queries (opt-in, per demo)
+      </label>
+      <p id="dns-state" class="muted"></p>
+      <table id="dns-table">
+        <thead><tr><th>Domain</th><th>Type</th><th>Client</th><th>Count</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Channel busy</h3>
+      <p class="muted">Airtime busy % per channel the radio has visited (busiest first).</p>
+      <table id="channel-table">
+        <thead><tr><th>Freq</th><th>Busy</th><th>Noise</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3>Traffic analysis</h3> <button class="clear-btn" onclick="clearTrafficAnalysis()">Clear entries</button>
+      <p class="muted">
+        Captures a few seconds of client traffic and breaks it down three ways.
+        All passive -- it reads packets off the AP, sends nothing.
+      </p>
+      <div class="switch-row">
+        <label>Capture for
+          <input type="number" id="traffic-secs" value="8" min="3" max="120" step="1"
+                 style="width:5em"> seconds
+          <span class="muted">(3-120)</span>
+        </label>
+        <button id="traffic-go" onclick="runTrafficCapture()">Capture &amp; analyze</button>
+      </div>
+      <p id="traffic-state" class="muted"></p>
+
+      <h4>Protocols</h4>
+      <table id="traffic-proto-table">
+        <thead><tr><th>Protocol</th><th>Packets</th><th>Bytes</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h4>Top talkers</h4>
+      <table id="traffic-talkers-table">
+        <thead><tr><th>Client</th><th>Packets</th><th>Bytes</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h4>Device discovery (mDNS / SSDP)</h4>
+      <table id="traffic-discovery-table">
+        <thead><tr><th>Client</th><th>Kind</th><th>Service / name</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="portal" class="tab-panel">
+      <h2>🌐 Captive Portal</h2>
+
+      <div class="howto">
+          <h4>🐾 How to use this tab — Captive Portal (opennds)</h4>
+          <p><strong>What it is:</strong> the splash page clients see when they join
+             radio0's AP, served by <strong>opennds</strong>. Switch between pre-built
+             portals for different demos, or turn it off so clients pass straight
+             through. Runs on your AP — independent of the Alfa.</p>
+          <ul>
+            <li><strong>Captive portal ON</strong> — master switch. Off = no splash,
+                clients connect straight through.</li>
+            <li><strong>Apply</strong> on a portal card — points opennds at that
+                splash and restarts it (a few seconds). The <strong>Active</strong>
+                badge shows which is live; with the master switch off, nothing shows
+                Active.</li>
+            <li>The <strong>Fake-login demo</strong> looks like a sign-in page but is
+                deliberately harmless — it reads/stores/sends nothing, and on submit
+                just reveals the "you joined a rogue AP" lesson. Safe to show real
+                people.</li>
+          </ul>
+          <p><strong>Works with:</strong> set radio0's SSID on <strong>Uplink</strong>
+             first, hand people the <strong>Join QR</strong>, and watch who joins on
+             <strong>Traffic</strong>. The portal is on your real AP (radio0); the
+             <strong>Mana</strong>/<strong>DNS</strong> rogue-AP path is the separate,
+             more aggressive version of "control what a client sees".</p>
+      </div>
+
+      <label class="switch-row">
+        <input type="checkbox" id="portal-power" onchange="togglePortalPower()">
+        Captive portal ON <span class="muted">(off = clients pass straight through, no splash)</span>
+      </label>
+
+      <p id="portal-current" class="muted">Loading portals...</p>
+      <div id="portal-list"></div>
+    </section>
+
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

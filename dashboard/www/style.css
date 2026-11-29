@@ -1,0 +1,732 @@
+/* ============================================================
+   Kitsune dashboard — style.css
+
+   Catppuccin Mocha palette (the standard, documented hex values for
+   this theme -- https://catppuccin.com/palette, "Mocha" flavor), with
+   a fox-y twist: Mocha's "peach" (#fab387) is doing double duty as
+   both the normal accent AND a little nod to fox-orange, since it's
+   already the warmest/most orange color in the official palette.
+   Green is kept specifically for "this job is running" -- that's a
+   near-universal "good/go" signal, so it stays separate from the
+   general accent color rather than everything being one color.
+   ============================================================ */
+
+:root {
+  /* --- Catppuccin Mocha base colors (the actual background/surface
+     layers, darkest to lightest) --- */
+  --crust: #11111b;     /* darkest -- used for code/log blocks (<pre>) */
+  --mantle: #181825;    /* slightly lighter -- header/panel background */
+  --base: #1e1e2e;      /* the main page background */
+  --surface0: #313244;  /* borders, input backgrounds */
+  --surface1: #45475a;  /* slightly lighter border/hover state */
+  --surface2: #585b70;  /* even lighter -- not heavily used here */
+
+  /* --- Catppuccin Mocha text colors --- */
+  --text: #cdd6f4;      /* main body text */
+  --subtext1: #bac2de;  /* slightly dimmer text */
+  --subtext0: #a6adc8;  /* used for "muted" labels (h3 headers, etc) */
+
+  /* --- Catppuccin Mocha accent colors (the "named" colors) --- */
+  --peach: #fab387;     /* PRIMARY accent -- fox-orange, buttons/titles */
+  --maroon: #eba0ac;    /* secondary warm accent, used sparingly */
+  --pink: #f5c2e7;      /* cute flourish color -- howto box accents */
+  --mauve: #cba6f7;     /* used for h2 section headers */
+  --green: #a6e3a1;     /* "running" / success state ONLY */
+  --red: #f38ba8;       /* "stopped" / danger state ONLY */
+  --yellow: #f9e2af;    /* reserved -- not currently used, here if wanted */
+
+  /* --- Semantic aliases, so the rules below read by MEANING rather
+     than by raw Catppuccin color name. If you ever want to re-theme
+     this again, these are the only lines you'd need to repoint --
+     everything else in this file refers to --bg/--accent/etc, never
+     to --peach/--base/etc directly. --- */
+  --bg: var(--base);
+  --panel: var(--mantle);
+  --accent: var(--peach);
+  --accent-dim: var(--maroon);
+  --muted: var(--subtext0);
+  --danger: var(--red);
+  --border: var(--surface0);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  margin: 0;
+}
+
+header {
+  background: var(--panel);
+  padding: 12px 20px;
+  border-bottom: 2px solid var(--accent);  /* was 1px var(--border) --
+                                               a bit more presence now
+                                               that it's the "fox" color */
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  color: var(--accent);
+  letter-spacing: 0.5px;
+}
+
+nav { display: flex; gap: 8px; }
+
+.tab-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 6px 14px;
+  border-radius: 10px;   /* was 4px -- rounder/softer ("cutesy") corners */
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+  transform: translateY(-1px);   /* tiny playful lift on hover */
+}
+
+.tab-btn.active {
+  color: var(--crust);           /* dark text on the bright accent bg */
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+/* Briefly pulses the WIDS nav button red when a brand-new alert
+   fires while you're looking at a different tab -- JS adds this
+   class for a few seconds, then removes it again (see
+   announceNewWidsAlert() in app.js). Three quick pulses, same red
+   used for "failure" elsewhere in this UI. */
+.tab-btn.alert-flash {
+  animation: alert-pulse 0.6s ease-in-out 3;
+}
+
+@keyframes alert-pulse {
+  0%, 100% { background: transparent; border-color: var(--border); color: var(--muted); }
+  50% { background: var(--red); border-color: var(--red); color: var(--crust); }
+}
+
+main { padding: 20px; max-width: 900px; margin: 0 auto; }
+
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+h2 { color: var(--mauve); margin-top: 0; }
+h3 {
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-top: 24px;
+}
+
+/* --- "howto" box: the little numbered cheat-sheet under each tab's
+   heading. Styled as a distinct, warm-tinted card so it visually reads
+   as "read me first" without competing with the actual controls below
+   it. Pink border + a very faint pink-tinted background, both at low
+   opacity so it stays readable against the dark theme. --- */
+.howto {
+  background: rgba(245, 194, 231, 0.07);  /* --pink at low opacity */
+  border: 1px solid var(--pink);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 12px 0 20px 0;
+}
+
+.howto h4 {
+  margin: 0 0 8px 0;
+  color: var(--pink);
+  font-size: 0.95rem;
+  letter-spacing: 0.3px;
+}
+
+.howto ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.howto li {
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+
+.howto li::marker {
+  color: var(--accent);   /* the step NUMBERS pick up the fox-orange */
+}
+
+.howto code {
+  background: var(--crust);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+
+button {
+  background: var(--accent-dim);
+  color: var(--crust);
+  border: none;
+  padding: 8px 16px;
+  margin: 4px 6px 4px 0;
+  border-radius: 8px;    /* was 4px -- rounder to match the softer theme */
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+button:hover {
+  background: var(--accent);
+  transform: translateY(-1px);   /* same tiny lift as the tab buttons */
+}
+
+input, select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border-radius: 6px;
+  margin: 4px 0;
+}
+
+pre {
+  background: var(--crust);
+  border: 1px solid var(--border);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-view {
+  max-height: 300px;
+  overflow-y: auto;
+  font-size: 0.85rem;
+}
+
+/* Mana's log view is the one you'll likely stare at longest during a
+   demo -- give it noticeably more room than the shared default. */
+#mana-log {
+  max-height: 600px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+
+th, td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+th { color: var(--muted); font-weight: 500; }
+
+/* These two classes get applied by app.js's refreshStatus() based on
+   each job's running state -- kept as their own semantic colors
+   (green/red) rather than reusing --accent, since "is this thing
+   currently running" is a different kind of signal than "this is a
+   fox-themed button". */
+.state-running { color: var(--green); font-weight: 600; }
+.state-stopped { color: var(--muted); }
+
+/* A captive portal isn't a failure state like --red, just something
+   that needs a manual login -- gets its own warm/attention color
+   (the --yellow that was reserved-but-unused above) instead of being
+   lumped in with state-running/state-stopped. Set by uplink.js's
+   refreshUplinkStatus() on the Uplink tab's portal-notice line. */
+.state-portal { color: var(--yellow); font-weight: 600; }
+
+/* Uplink tab: the three "Active uplink" buttons (Ethernet/radio0/
+   radio1) read as one connected toggle group, not three loose
+   buttons -- just a flex row with normal button spacing. */
+.uplink-toggle {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+/* uplink.js's setUplinkToggleButtons() toggles "active" onto whichever
+   button matches the currently-active uplink mode -- styled the same
+   way .tab-btn.active is (full --accent background, dark text) so the
+   selected mode visually stands out from the other two. */
+.uplink-toggle button.active {
+  background: var(--accent);
+  color: var(--crust);
+  font-weight: 600;
+}
+
+/* ============================================================
+   Mood fox widget (header) -- a Pwnagotchi-style activity face
+   fed by GET /api/mood. The SVG's shapes (ears/head/eyes/mouth)
+   live in the HTML; everything below just changes how they LOOK
+   per mood, so the frontend JS only ever needs to swap ONE class
+   name on the wrapper (mood-excited / mood-alert / mood-curious /
+   mood-sleepy / mood-idle) to change the whole face.
+   ============================================================ */
+
+.mood-fox {
+  margin-left: auto;   /* pushes this to the far right of the header, no
+                           matter how wide the nav buttons end up being */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+
+.mood-fox svg { display: block; }
+
+.fox-ear, .fox-head {
+  fill: var(--accent);
+}
+
+.fox-ear {
+  transition: transform 0.3s ease;
+  transform-origin: 50px 30px;   /* roughly the base of the ears, so they
+                                     rotate/lift from where they attach to
+                                     the head rather than from a corner */
+}
+
+.fox-eye {
+  fill: var(--crust);            /* dark on the accent-colored head, same
+                                     "crust used directly for dark shapes"
+                                     convention as .tab-btn.active above */
+  transition: transform 0.3s ease;
+  transform-origin: center;
+}
+
+.fox-mouth {
+  fill: none;
+  stroke: var(--crust);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.mood-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+/* --- excited: a job's running AND just wrote something to disk --- */
+.mood-fox.mood-excited .fox-ear-left  { transform: rotate(-8deg) translateY(-2px); }
+.mood-fox.mood-excited .fox-ear-right { transform: rotate(8deg) translateY(-2px); }
+.mood-fox.mood-excited .fox-eye       { transform: scale(1.3); }
+.mood-fox.mood-excited svg            { animation: fox-bounce 0.6s ease-in-out infinite; }
+
+/* --- alert: working, but nothing brand-new in the last few seconds --- */
+.mood-fox.mood-alert .fox-ear-left  { transform: rotate(-4deg); }
+.mood-fox.mood-alert .fox-ear-right { transform: rotate(4deg); }
+
+/* --- curious: nothing running now, but something happened recently --- */
+.mood-fox.mood-curious .fox-ear-left  { transform: rotate(-12deg) translateY(-3px); }
+.mood-fox.mood-curious .fox-ear-right { transform: rotate(2deg); }
+
+/* --- sleepy: quiet for a while (or nothing has ever run yet) --- */
+.mood-fox.mood-sleepy .fox-ear-left  { transform: rotate(20deg) translateY(4px); }
+.mood-fox.mood-sleepy .fox-ear-right { transform: rotate(-20deg) translateY(4px); }
+.mood-fox.mood-sleepy .fox-eye       { transform: scaleY(0.15); }
+.mood-fox.mood-sleepy svg            { animation: fox-breathe 3s ease-in-out infinite; }
+
+/* --- idle: the resting default -- deliberately no rule needed here --- */
+
+@keyframes fox-bounce {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+
+@keyframes fox-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.04); }
+}
+
+/* ============================================================
+   "Today" stats row (Status tab) -- GET /api/stats. Three plain
+   numbers, styled as small cards so they read at a glance during
+   a demo instead of blending into the surrounding page text.
+   ============================================================ */
+
+/* Top row of stat tiles -- a responsive grid so they wrap into neat rows
+   (big-number stat tiles) instead of squishing into one line. */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 14px;
+  margin: 14px 0 22px;
+}
+
+.stat-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  text-align: left;
+}
+
+.stat-card .stat-value {
+  display: block;
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--accent);
+}
+
+.stat-card .stat-label {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Status sections as a responsive card grid (card-grid dashboard).
+   Each section keeps its ids/handlers; only the wrapping card + grid
+   are new. Dark theme kept so Status matches every other tab. */
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  margin-top: 6px;
+  align-items: start;
+}
+.status-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px 20px;
+}
+.status-card.wide { grid-column: 1 / -1; }   /* full-width row for tables / wide output */
+.status-card > h3:first-child { margin-top: 0; }
+.status-card > h3 { margin-top: 20px; }       /* 2nd heading in one card (Uptime + Power) */
+.status-card pre { max-height: 220px; overflow: auto; margin-bottom: 0; }
+.status-card table { width: 100%; }
+
+/* Stat cards double as links to that number's actual list (see
+   goToStat() in app.js) -- the hover lift matches the same tiny
+   "this is clickable" cue buttons already use elsewhere in this file,
+   so it reads as consistent rather than inventing a new convention. */
+.stat-card.clickable {
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+
+.stat-card.clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+/* ============================================================
+   "Connected now" widget (Status tab) -- GET /api/radios/clients.
+   One card per AP-mode radio, styled consistently with .stat-card
+   (same panel/border/radius) but left-aligned since it holds a list
+   rather than one big number.
+   ============================================================ */
+
+.client-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.client-group {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+
+.client-group h4 {
+  margin: 0 0 6px 0;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.client-group .client-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.client-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.client-row:last-child {
+  border-bottom: none;
+}
+
+.client-signal {
+  color: var(--muted);
+}
+
+.client-vendor {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.muted-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 4px 0;
+}
+
+/* Deauth tab's "got one" banner -- shown/hidden by app.js, never by
+   itself; display:none in the HTML is the real default state. */
+.handshake-banner {
+  background: var(--accent);
+  color: var(--crust);
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  display: inline-block;
+}
+
+/* ============================================================
+   Session export (Status tab) -- POST /api/session/export, then
+   a plain download link to GET /api/session/download?file=...
+   ============================================================ */
+
+.export-note {
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.export-note a {
+  color: var(--accent);
+}
+
+/* ============================================================
+   Mana tab -- SSID Pool + Client Filters. Chips are the little
+   pill-shaped "tag" look for each saved SSID/MAC, with an × button
+   to remove it.
+   ============================================================ */
+
+.pool-add-row {
+  display: flex;
+  flex-wrap: wrap;  /* WIDS's "Known Networks" row has 3 inputs + 2 buttons --
+                       wrap instead of overflowing on a narrow screen. */
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.pool-add-row input {
+  flex: 1;
+  min-width: 120px;  /* keeps each input legible once the row wraps */
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 16px 0;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface0);
+  border: 1px solid var(--border);
+  border-radius: 999px;  /* fully round ends -- the classic "pill" shape */
+  padding: 4px 6px 4px 12px;
+  font-size: 0.9rem;
+}
+
+.chip button {
+  /* The little × remove button inside a chip -- smaller and plainer
+     than the page's normal buttons so it doesn't compete visually
+     with the SSID/MAC text next to it. */
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 50%;
+}
+
+.chip button:hover {
+  background: var(--surface1);
+  color: var(--accent);
+}
+
+/* ============================================================
+   WIDS tab -- Locate (live RSSI meter). The bar's WIDTH is set
+   inline by JS (percent-of-range), but which COLOR it gets comes
+   from a class JS toggles -- "weak"/"medium"/"strong" -- so the
+   color logic lives here, not scattered through app.js.
+   ============================================================ */
+
+.locate-meter {
+  background: var(--surface0);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 8px 0 16px 0;
+  text-align: center;
+}
+
+.locate-reading {
+  font-size: 2.5rem;
+  font-weight: bold;
+  line-height: 1;
+}
+
+.locate-unit {
+  font-size: 1rem;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.locate-bar-track {
+  background: var(--surface1);
+  border-radius: 999px;
+  height: 14px;
+  margin: 12px 0;
+  overflow: hidden;
+}
+
+.locate-bar-fill {
+  height: 100%;
+  width: 0%;  /* JS sets the real width per reading -- this is just "nothing yet" */
+  border-radius: 999px;
+  background: var(--muted);  /* default/unknown-strength color, before JS classifies it */
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.locate-bar-fill.weak {
+  background: var(--red);  /* far away / barely audible */
+}
+
+.locate-bar-fill.medium {
+  background: var(--yellow);  /* getting closer -- the "reserved but unused" color finally gets used */
+}
+
+.locate-bar-fill.strong {
+  background: var(--green);  /* right on top of it */
+}
+
+#locate-sub {
+  color: var(--muted);
+  margin: 0;
+}
+
+/* ---- Captive Portal tab ---- */
+.portal-card {
+  background: var(--panel, #1b1e23);
+  border: 1px solid var(--border, #2a2d33);
+  border-radius: 6px;
+  padding: 14px 16px;
+  margin: 10px 0;
+}
+.portal-card.portal-active {
+  border-color: #4caf50;
+}
+.portal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.portal-name { font-weight: 600; }
+.portal-badge {
+  background: #2e7d32;
+  color: #fff;
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  border-radius: 10px;
+}
+.portal-desc {
+  color: var(--muted, #8a8f98);
+  font-size: 0.88rem;
+  margin-top: 6px;
+}
+
+/* ---- Wave 1 extras ---- */
+.sound-toggle {
+  font-size: 0.85rem;
+  color: var(--muted, #8a8f98);
+  cursor: pointer;
+  user-select: none;
+  margin-left: 4px;
+}
+.locate-spark {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: 56px;
+  margin: 10px auto 0;
+  background: #11141700;
+  border: 1px solid var(--border, #2a2d33);
+  border-radius: 4px;
+}
+#eviltwin-wrap { margin-top: 8px; }
+#eviltwin-table .eviltwin-row td:first-child { font-weight: 600; color: #ffb300; }
+#eviltwin-wrap h3 { color: #ffb300; }
+
+/* ---- Traffic tab ---- */
+.switch-row {
+  display: block;
+  margin: 8px 0;
+  font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+}
+.chan-bar {
+  background: var(--border, #2a2d33);
+  border-radius: 4px;
+  height: 10px;
+  width: 120px;
+  overflow: hidden;
+}
+.chan-bar-fill {
+  background: #ffb300;
+  height: 100%;
+  border-radius: 4px;
+}
+
+/* Small, understated "Clear entries" buttons that sit next to section
+   headings -- deliberately quieter than action buttons so they don't
+   invite accidental clicks. .danger is the global "clear everything". */
+.clear-btn {
+  font-size: 0.75em;
+  padding: 2px 8px;
+  margin-left: 8px;
+  background: transparent;
+  color: #b98;
+  border: 1px solid #a76;
+  border-radius: 4px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.clear-btn:hover { background: #3a2a2a; color: #fdb; }
+.clear-btn.danger { color: #e88; border-color: #c55; }
+.clear-btn.danger:hover { background: #4a2020; color: #fcc; }
+
+/* PMF test verdict banners: green = the deauth was ignored (protected),
+   red = it landed (not protected). Big and obvious for a live demo. */
+.pmf-protected { color: #7ee0a0; font-size: 1.1em; padding: 8px 0; }
+.pmf-vuln { color: #ff8888; font-size: 1.1em; padding: 8px 0; }
+.pmf-fail { color: #ffcf6b; padding: 8px 0; }
+
+/* KTO flood tab: stack the per-mode input fields; updateKtoFields()
+   toggles which are shown for the selected mode. */
+.kto-field { display: block; margin: 3px 0; }

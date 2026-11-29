@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+
+# Runtime data -- never belongs in the repo, generated fresh on the router
+auth.json
+*.log
+*.pcap
+*.cap
+captures/
+logs/
+exports/
+known_networks.json
+
+# editor/OS noise
+.DS_Store
+*.swp
