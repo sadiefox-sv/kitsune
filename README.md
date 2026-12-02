@@ -66,13 +66,22 @@ log, not a reimplementation of what that tool already does well.
 
 ## How it works
 
-**Backend:** `server.py` is a single Python 3 file using
-`http.server.ThreadingHTTPServer`. It serves the static frontend
-(`www/`) and answers JSON API calls from that frontend's JavaScript.
-Every long-running tool (airodump-ng, tcpdump, reaver, hostapd-mana) is
-tracked as a "job": a `subprocess.Popen` the dashboard can start, poll,
-and kill, with its output going to a plain log file. There's no
-database and no background daemon beyond the dashboard process itself.
+**Backend:** a small Python 3 package in `dashboard/`, built on
+`http.server.ThreadingHTTPServer`. `server.py` is now just the ~30-line
+entrypoint (creates the server, starts the LED-sync and monitor-interface
+setup, calls `serve_forever()`); everything else is split by what it
+does -- `handler.py` (the HTTP routing layer, one function per
+`/api/*` endpoint), `jobs.py` (the background-process job manager every
+long-running tool like airodump-ng/tcpdump/reaver/hostapd-mana is
+tracked through), `radios.py`, `mana.py`, `recon.py`, `wids.py`,
+`traffic.py`, `clients.py`, `portals.py`, `stats.py`, `auth.py`,
+`logs.py`, `leds.py`, `config.py`, and `utils.py`. All of it still runs
+directly off `python3 /root/kitsune-dashboard/server.py` -- these are
+plain sibling files Python finds on its own (same as `qr.py` and
+`oui_vendors.py` already did), not an installed package, so deployment
+doesn't change: copy the whole `dashboard/` folder over, same as
+before. There's no database and no background daemon beyond the
+dashboard process itself.
 
 **Frontend:** plain HTML/CSS/JS (`www/index.html`, `app.js`,
 `style.css`), no build step, no framework. It polls the backend's JSON
@@ -84,7 +93,7 @@ work](#what-doesnt-work)), and don't support monitor mode at all. All
 5 GHz coverage, monitor mode, and packet injection come from a single
 USB adapter -- an Alfa AWUS036ACH (RTL8812AU chipset) -- which the
 dashboard finds automatically by driver name
-(`find_alfa_phy()`/`ensure_monitor_iface()` in `server.py`), not by a
+(`find_alfa_phy()`/`ensure_monitor_iface()` in `radios.py`), not by a
 hardcoded interface name, because USB wiphy/interface numbering is not
 stable across reboots or replugs.
 
@@ -94,7 +103,7 @@ Anything that grows (captures, logs, exports) lives on a separate USB
 mSATA drive mounted at `/mnt/data`, as a plain secondary mount, **not**
 as extroot. This is deliberate: keeping root on NAND means a USB-bus
 problem (the Alfa, the mSATA, a bad cable) can only take out WiFi or
-storage, never the whole system. `server.py` refuses to start if
+storage, never the whole system. `config.py` refuses to start if
 `/mnt/data` isn't actually mounted, rather than silently writing data
 into the wrong place.
 
@@ -150,7 +159,7 @@ project wrote small, dependency-free stdlib replacements:
   router and open it in full Wireshark elsewhere.
 
 `oui_vendors.py` is a small, hand-picked, offline MAC-to-vendor lookup
-(not the full multi-megabyte IEEE OUI registry) shared by `server.py`
+(not the full multi-megabyte IEEE OUI registry) shared by `recon.py`
 and `wids_monitor.py` so the two don't duplicate or drift out of sync.
 
 
@@ -228,7 +237,7 @@ timeout 8 airodump-ng mon0   # should populate with real nearby APs
 ```
 
 In production the dashboard does this automatically
-(`find_alfa_phy()` / `ensure_monitor_iface()` in `server.py`), scanning
+(`find_alfa_phy()` / `ensure_monitor_iface()` in `radios.py`), scanning
 `/sys/class/ieee80211/*/device/driver` for a match on
 `rtw88_8812au` rather than trusting a specific phy/interface name,
 since that numbering isn't stable across reboots or replugs.
@@ -417,11 +426,26 @@ target; don't run them anywhere you wouldn't accept the blast radius.
 
 ```
 dashboard/              the actual web dashboard -- deploy to /root/kitsune-dashboard on the router
-  server.py             backend: HTTP server, job management, all API endpoints
+  server.py             entrypoint: starts ThreadingHTTPServer, wires everything below together
+  handler.py            HTTP routing layer -- one function per /api/* endpoint
+  jobs.py               background-process job manager (start/stop/status) + short-command helpers
+  config.py             CONFIG dict, on-disk paths, the /mnt/data mount-check
+  radios.py             Alfa monitor-iface management, radio-role + AP config/QR
+  mana.py               hostapd-mana: mana0 iface, SSID Pool + MAC Filters, probe-log parsing
+  recon.py               airodump-ng CSV parsing, known-networks baseline, "seen before" history
+  wids.py                CSA mode/send/parse, wids_monitor.py's alert log, Locate tab's RSSI meter
+  traffic.py             DNS query logging, channel survey, tcpdump capture/analysis
+  clients.py             uplink scanning, connected-clients table, PMF deauth test
+  portals.py             captive-portal splash switching, evil-twin detection
+  stats.py               Status tab snapshot, daily stats/mood, session-export report builder
+  auth.py                dashboard login: password hashing, credential check
+  logs.py                Logs tab: clearing captures/logs/exports, session stats
+  leds.py                front-panel LED control
+  utils.py               tiny helpers shared by more than one module above
   wids_monitor.py       standalone passive WIDS process (runs separately from server.py)
   flood_tool.py         standalone 802.11 frame injector (beacon/auth/CSA flood)
   qr.py                 standalone QR code encoder
-  oui_vendors.py         shared MAC-to-vendor lookup, imported by the two scripts above
+  oui_vendors.py         shared MAC-to-vendor lookup, imported by recon.py and the scripts above
   www/                  static frontend: index.html, app.js, style.css, presenter.html
 
 portals/                 openNDS ThemeSpec scripts -- deploy to /usr/lib/opennds on the router
